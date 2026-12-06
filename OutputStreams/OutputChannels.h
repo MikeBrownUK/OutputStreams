@@ -83,19 +83,23 @@ namespace mbp
 			{
 				size_t index;
 				if( m_bCleanup )
-					delete base::rdbuf();
+					delete base::rdbuf();		
 				{
 					GetMasterChannelMutex().lock();
 					--GetChannelInitFlags()[ m_channelId ];
-					for ( auto *& i : m_sharedStreams )
+					if( static_cast< ChannelBuffer_t< elem, true >* >( base::rdbuf() )->AreStreamsInitialised() )
 					{
-						index = GetIndexFromPointer( i );
-						if ( 1 == GetStreamInitFlags()[ index ]-- )
+						for ( auto*& i : m_sharedStreams )
 						{
-							GetSharedStreamArray()[ index ] = nullptr;
-							i->SetIsChannelTarget( false );
-							BasicBuffer_t< elem > * buff = static_cast< BasicBuffer_t< elem > * >( i->rdbuf() );
-							buff->ReserveStamp();
+							index = GetIndexFromPointer( i );
+							int count = GetStreamInitFlags()[ index ]--;
+							if ( 1 == count )
+							{
+								GetSharedStreamArray()[ index ] = nullptr;
+								i->SetIsChannelTarget( false );
+								BasicBuffer_t< elem >* buff = static_cast< BasicBuffer_t< elem > * >( i->rdbuf() );
+								buff->ReserveStamp();
+							}
 						}
 					}
 					GetMasterChannelMutex().unlock();
@@ -122,7 +126,7 @@ namespace mbp
 		public:
 			ChannelBuffer_t( int channelID_, std::vector< BasicStream_t< elem > * >const & shared_, OutputStamp& stamp_ = OutputStamp::GetDummyStamp() )
 				: BasicBuffer_t< ELEM_ >( m_dummyTarget )
-				, m_bInitialised( false )
+				, m_bStreamInitialised( false )
 				, m_channelID( channelID_ )
 				, m_stamp( stamp_ )
 			{
@@ -143,6 +147,10 @@ namespace mbp
 			virtual ~ChannelBuffer_t()	
 			{
 				m_streamIndices.clear();
+			}
+
+			bool AreStreamsInitialised() {
+				return m_bStreamInitialised;
 			}
 
 			// enable channel and filter functions for the shared stream (all threads)
@@ -174,7 +182,7 @@ namespace mbp
 					}
 					GetMasterChannelMutex().unlock();
 				}
-				m_bInitialised = true;	
+				m_bStreamInitialised = true;	
 			}
 
 			virtual int flush( bool bIsStreamFlush = false ) override
@@ -210,12 +218,12 @@ namespace mbp
 							done = 1;
 							for ( auto i : m_streamIndices )
 							{
-								if ( !writesComplete[ j ] )
+								done &= writesComplete[ j ];
+								if ( 0 == done )
 								{
 									strm = reinterpret_cast< BasicStream_t < elem > * >( GetSharedStreamArray()[ i ] );
 									if ( strm && reinterpret_cast< BasicBuffer_t< elem > * >( strm->rdbuf() )->GetSettings().CanBeOutput() )
 									{
-
 										if ( numSentToStream == 1 )
 										{
 											elem lastChar = *( base::pptr() - 1 );
@@ -241,6 +249,7 @@ namespace mbp
 										}
 									}
 								}
+								++j;
 							}
 						} while ( !done );
 					}
@@ -255,7 +264,7 @@ namespace mbp
 
 			virtual int sync() override
 			{
-				if ( !m_bInitialised )
+				if ( !m_bStreamInitialised )
 					PerformInit();
 				base::m_cToNext = m_stamp.GetMaxLength();
 				flush( true );
@@ -263,7 +272,7 @@ namespace mbp
 				return 0;
 			}
 
-			bool m_bInitialised;
+			bool m_bStreamInitialised;
 			OutputTarget m_dummyTarget;
 			int m_channelID;
 			OutputStamp& m_stamp;
