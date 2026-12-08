@@ -897,9 +897,6 @@ namespace mbp
 			{}
 		};
 
-		template< typename T_ >
-		using NoOutput_t = BasicBuffer_t< T_ >;
-
 		// Stream object definitions
 		template< typename T_ >
 		using BasicStream_t = NullStream_t< T_ >;

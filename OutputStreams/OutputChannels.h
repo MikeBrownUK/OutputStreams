@@ -379,7 +379,7 @@ namespace mbp
 			}
 		};
 		
-		template< typename T_, bool MULTITHREAD_ >
+		template< typename T_, bool MULTITHREAD_ = true >
 		class OutputChannelComplete_t : public T_
 		{
 		public:
